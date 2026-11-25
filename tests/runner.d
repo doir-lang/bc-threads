@@ -12,6 +12,7 @@ private alias modules = imported!"std.meta".AliasSeq!(
 	"bc.platform",
 	"bc.spinlock.striped",
 	"bc.gate",
+	"bc.interner",
 );
 
 private int runEveryTest() {
