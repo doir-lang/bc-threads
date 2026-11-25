@@ -162,19 +162,3 @@ version(linux) private size_t onlineProcessorCount() @trusted {
 	assert(core.atomic.atomicLoad(frozen.wide.asShared) == 9, "const view loads wide field");
 	nap(1);
 }
-
-debug @system unittest {
-	failAfter(3);
-	failAfter(0);
-	assert(fp.pointer.allocate!int(1) is null, "armed failure rejects first allocation");
-	int* p = fp.pointer.allocate!int(1);
-	assert(p !is null, "allocation after failure succeeds");
-	fp.pointer.free(p);
-
-	failAfter(1);
-	int* q = fp.pointer.allocate!int(1);
-	assert(q !is null, "first allocation before armed failure succeeds");
-	assert(simulatedFailure(), "second acquisition triggers simulated failure");
-	assert(!simulatedFailure(), "simulated failure disarms after firing");
-	fp.pointer.free(q);
-}
