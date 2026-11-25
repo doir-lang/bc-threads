@@ -1,6 +1,7 @@
 module runner;
 
 private alias modules = imported!"std.meta".AliasSeq!(
+	"bc.threadpool",
 	"bc.channel",
 	"bc.thread",
 	"bc.semaphore",
