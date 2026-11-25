@@ -6,6 +6,7 @@ private alias modules = imported!"std.meta".AliasSeq!(
 	"bc.mutex",
 	"bc.spinlock",
 	"bc.platform",
+	"bc.spinlock.striped",
 );
 
 private int runEveryTest() {
