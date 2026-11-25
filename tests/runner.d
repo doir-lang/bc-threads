@@ -3,6 +3,7 @@ module runner;
 private alias modules = imported!"std.meta".AliasSeq!(
 	"bc.thread",
 	"bc.semaphore",
+	"bc.spinlock",
 	"bc.platform",
 );
 
