@@ -5,6 +5,7 @@ private alias modules = imported!"std.meta".AliasSeq!(
 	"bc.semaphore",
 	"bc.mutex",
 	"bc.spinlock",
+	"bc.monitor",
 	"bc.platform",
 	"bc.spinlock.striped",
 );
