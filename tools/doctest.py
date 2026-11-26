@@ -147,6 +147,37 @@ def inside_root(path):
 		return False
 
 
+def add_readme_examples(generated, reachable):
+	"""Extracts fenced ```d blocks from README.md into generated test modules (running main() blocks and compiling module blocks)."""
+	readme = os.path.join(root, 'README.md')
+	if not os.path.isfile(readme):
+		return
+	text = open(readme, encoding='utf-8').read()
+	main_re = re.compile(r'\bextern\s*\(\s*C\s*\)\s+int\s+main\s*\(\s*\)')
+	module_re = re.compile(r'^\s*module\s+([\w.]+)\s*;', re.M)
+	for block, match in enumerate(re.finditer(r'^```d\b[^\n]*\n(.*?)^```', text, re.M | re.S)):
+		line = text[:match.start()].count('\n') + 2
+		code = match.group(1)
+		if module_re.search(code):
+			lines = code.splitlines()
+			module_line = next(index for index, text in enumerate(lines) if module_re.match(text))
+			lines.insert(module_line + 1, f'#line {line + module_line + 1} "README.md"')
+			open(os.path.join(out, f'doctest_readme_{block}.d'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+		elif main_re.search(code):
+			name = f'doctest_readme_{block}'
+			generated.append(name)
+			rewritten = main_re.sub('int doctest_readme_main()', code, count=1)
+			body = [f'module {name};', f'#line {line} "README.md"', rewritten.rstrip(),
+				f'#line {200000 + 1000 * block} "doctest"', 'unittest {', '\tassert(doctest_readme_main() == 0);', '}']
+			open(os.path.join(out, name + '.d'), 'w', encoding='utf-8').write('\n'.join(body) + '\n')
+		else:
+			name = f'doctest_readme_{block}'
+			generated.append(name)
+			body = [f'module {name};'] + [f'static import {module};' for module in reachable]
+			body += [f'#line {200000 + 1000 * block} "doctest"', 'unittest {', f'#line {line} "README.md"', code.rstrip(), '}']
+			open(os.path.join(out, name + '.d'), 'w', encoding='utf-8').write('\n'.join(body) + '\n')
+
+
 def main():
 	"""Generates a unittest module per documented module, builds them with the sources under -betterC and runs them, then reports the documentation problems; returns the exit status."""
 	os.makedirs(out, exist_ok=True)
@@ -186,6 +217,7 @@ def main():
 				body.append('}')
 			open(os.path.join(out, name.replace('.', '_') + '.d'), 'w', encoding='utf-8').write('\n'.join(body) + '\n')
 
+	add_readme_examples(generated, reachable)
 	runner = ['module doctest_runner;', 'import core.stdc.stdio : printf;']
 	runner += [f'static import {name};' for name in generated]
 	runner += ['extern(C) int main() {', '\tint total = 0;']
