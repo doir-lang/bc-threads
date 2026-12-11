@@ -14,7 +14,7 @@
   "dependencies": {
     "libfp": {
       "repository": "git+https://github.com/doir-lang/libfp.git",
-      "version": "4342d2b71a78cb459a7072aa15c3aa64a138a0f1"
+      "version": "c3d48e475ba8df81113eaeb455170a47085e1909"
     }
   },
   "dflags-ldc": [
