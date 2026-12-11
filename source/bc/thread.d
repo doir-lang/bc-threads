@@ -69,6 +69,50 @@ bool sleep(ulong nanoseconds) @trusted {
 	return true;
 }
 
+/// A point in wall-clock time since the Unix epoch (1970-01-01 00:00:00 UTC), split into whole seconds and sub-second nanoseconds.
+struct WallTime {
+	ulong seconds; /// Whole seconds since 1970-01-01 00:00:00 UTC.
+	ulong nanoseconds; /// Sub-second nanoseconds, strictly below 1_000_000_000.
+}
+
+/// Returns the current wall-clock time since 1970-01-01 00:00:00 UTC (`CLOCK_REALTIME` on POSIX/WASI, `GetSystemTimeAsFileTime` on Windows).
+/// Unlike `monotonicNanoseconds`, wall-clock time may step backwards if the system clock is adjusted.
+///
+/// Returns: Current UTC timestamp as `WallTime`.
+///
+/// Examples:
+/// ---
+/// immutable now = wallClock();
+/// assert(now.nanoseconds < 1_000_000_000);
+/// ---
+WallTime wallClock() @trusted {
+	version(Posix) {
+		core.sys.posix.time.timespec now;
+		version(OSX) immutable read = clock_gettime(darwinClockRealtime, &now);
+		else immutable read = core.sys.posix.time.clock_gettime(core.sys.posix.time.CLOCK_REALTIME, &now);
+
+		assert(read == 0, "no realtime clock");
+		assert(now.tv_nsec >= 0, "wall-clock nanoseconds are non-negative");
+		assert(now.tv_nsec < 1_000_000_000, "wall-clock nanoseconds below one second");
+		immutable seconds = now.tv_sec >= 0 ? cast(ulong) now.tv_sec : 0;
+		return WallTime(seconds, cast(ulong) now.tv_nsec);
+	} else version(Windows) {
+		static import core.sys.windows.winbase;
+		static import core.sys.windows.windef;
+		core.sys.windows.windef.FILETIME fileTime;
+		core.sys.windows.winbase.GetSystemTimeAsFileTime(&fileTime);
+		immutable ticks = (cast(ulong) fileTime.dwHighDateTime << 32) | cast(ulong) fileTime.dwLowDateTime;
+		enum ulong windowsToUnixEpoch = 116_444_736_000_000_000UL;
+		if (ticks <= windowsToUnixEpoch) return WallTime(0, 0);
+		immutable unixTicks = ticks - windowsToUnixEpoch;
+		return WallTime(unixTicks / 10_000_000, (unixTicks % 10_000_000) * 100);
+	} else {
+		static import core.stdc.time;
+		immutable seconds = core.stdc.time.time(null);
+		return WallTime(seconds > 0 ? cast(ulong) seconds : 0, 0);
+	}
+}
+
 /// Returns a monotonic timestamp in nanoseconds from an arbitrary process-local epoch, suitable for measuring elapsed durations and deadlines (not wall-clock dates).
 /// Falls back to CPU clock time on platforms without a monotonic clock.
 ///
@@ -261,6 +305,7 @@ static if (threadingSupported) {
 // druntime binds neither `clock_gettime` nor `CLOCK_MONOTONIC` on macOS, though libSystem has had both since 10.12.
 version(OSX) {
 	private extern(C) int clock_gettime(int clock, core.sys.posix.time.timespec* time);
+	private enum int darwinClockRealtime = 0;
 	private enum int darwinClockMonotonic = 6;
 }
 
@@ -332,9 +377,12 @@ static if (threadingSupported) {
 }
 
 @system unittest {
-	// The monotonic clock never runs backwards.
+	// The monotonic clock never runs backwards, and the wall clock has valid sub-second nanoseconds.
 	immutable nanoseconds = monotonicNanoseconds();
 	assert(monotonicNanoseconds() >= nanoseconds, "monotonic clock does not go backwards");
+	immutable wall = wallClock();
+	assert(wall.nanoseconds < 1_000_000_000, "wall clock nanoseconds are strictly below one second");
+	assert(wall.seconds >= 1_577_836_800, "wall clock reports a post-2020 Unix timestamp");
 
 	static if (threadingSupported) {
 		static void add(int* sum, int left, int right) @nogc nothrow { *sum = left + right; }

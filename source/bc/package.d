@@ -3,6 +3,7 @@
 module bc;
 
 public import bc.channel;
+public import bc.condition;
 public import bc.gate;
 public import bc.interner;
 public import bc.monitor;
